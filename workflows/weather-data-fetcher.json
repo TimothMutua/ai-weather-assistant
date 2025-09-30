@@ -1,0 +1,90 @@
+{
+  "name": "Weather Data Fetcher",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "webhook-trigger",
+      "name": "Weather Request Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://api.openweathermap.org/data/2.5/forecast",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "qs": {
+          "lat": "={{ $json.lat }}",
+          "lon": "={{ $json.lon }}",
+          "appid": "={{ $credentials.openWeatherMapApi.apiKey }}",
+          "units": "imperial"
+        }
+      },
+      "id": "weather-api-call",
+      "name": "Get Weather Forecast",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process weather data for multiple locations throughout the day\nconst weatherData = $input.first().json;\nconst locations = $('Weather Request Trigger').first().json.locations;\n\nconst processedWeather = [];\n\nfor (const location of locations) {\n  const locationWeather = {\n    location: location.name,\n    timeRange: location.timeRange,\n    coordinates: { lat: location.lat, lon: location.lon },\n    hourlyForecast: []\n  };\n\n  // Get relevant hourly forecasts for this location's time range\n  const startHour = new Date(`2024-01-01 ${location.timeRange.split('-')[0]}`).getHours();\n  const endHour = new Date(`2024-01-01 ${location.timeRange.split('-')[1]}`).getHours();\n\n  weatherData.list.forEach(forecast => {\n    const forecastDate = new Date(forecast.dt * 1000);\n    const forecastHour = forecastDate.getHours();\n    \n    if (forecastHour >= startHour && forecastHour <= endHour) {\n      locationWeather.hourlyForecast.push({\n        time: forecastDate.toLocaleTimeString(),\n        temperature: Math.round(forecast.main.temp),\n        feelsLike: Math.round(forecast.main.feels_like),\n        humidity: forecast.main.humidity,\n        windSpeed: Math.round(forecast.wind.speed),\n        precipitation: forecast.rain ? forecast.rain['1h'] || 0 : 0,\n        precipitationChance: Math.round(forecast.pop * 100),\n        description: forecast.weather[0].description,\n        icon: forecast.weather[0].icon\n      });\n    }\n  });\n\n  processedWeather.push(locationWeather);\n}\n\nreturn { processedWeather };"
+      },
+      "id": "process-weather-data",
+      "name": "Process Weather Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "mode": "returnData",
+        "responseData": "={{ JSON.stringify($json) }}"
+      },
+      "id": "return-weather-data",
+      "name": "Return Weather Data",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Weather Request Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Weather Forecast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Weather Forecast": {
+      "main": [
+        [
+          {
+            "node": "Process Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Weather Data": {
+      "main": [
+        [
+          {
+            "node": "Return Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {},
+  "versionId": "1"
+}

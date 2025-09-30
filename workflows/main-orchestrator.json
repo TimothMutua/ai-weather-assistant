@@ -1,0 +1,217 @@
+{
+  "name": "AI Weather Assistant - Main Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "daily-trigger",
+      "name": "Daily 6 AM Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Initialize the daily workflow with user preferences and settings\nconst userPreferences = {\n  temperatureSensitivity: 'normal', // 'cold', 'normal', 'warm'\n  workFromHome: false,\n  gymFrequency: 'medium', // 'low', 'medium', 'high'\n  hasCalendarEvents: false,\n  preferredStyle: 'business-casual',\n  email: process.env.USER_EMAIL || 'user@example.com',\n  timezone: process.env.USER_TIMEZONE || 'America/New_York'\n};\n\n// Get current date info\nconst now = new Date();\nconst isWeekend = now.getDay() === 0 || now.getDay() === 6;\n\n// Initialize workflow data\nconst workflowData = {\n  executionId: `weather-assistant-${now.getTime()}`,\n  startTime: now.toISOString(),\n  userPreferences: userPreferences,\n  isWeekend: isWeekend,\n  weatherAlert: false, // Will be updated based on weather conditions\n  status: 'initialized'\n};\n\nreturn workflowData;"
+      },
+      "id": "initialize-workflow",
+      "name": "Initialize Daily Workflow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5678/webhook/location-analysis",
+        "httpMethod": "POST",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "call-location-analyzer",
+      "name": "Analyze Location Patterns",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5678/webhook/weather-data",
+        "httpMethod": "POST",
+        "jsonBody": "={{ JSON.stringify({ locations: $json.predictedLocations, userPreferences: $('Initialize Daily Workflow').first().json.userPreferences }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "fetch-weather-data",
+      "name": "Fetch Weather Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combine location and weather data for clothing recommendations\nconst locationData = $('Analyze Location Patterns').first().json;\nconst weatherData = $('Fetch Weather Data').first().json;\nconst initialData = $('Initialize Daily Workflow').first().json;\n\n// Check for severe weather conditions\nlet weatherAlert = false;\nconst severeConditions = [];\n\nweatherData.processedWeather.forEach(weather => {\n  weather.hourlyForecast.forEach(hour => {\n    if (hour.temperature < 32) {\n      severeConditions.push('Freezing temperatures');\n      weatherAlert = true;\n    }\n    if (hour.temperature > 95) {\n      severeConditions.push('Extreme heat');\n      weatherAlert = true;\n    }\n    if (hour.precipitationChance > 80) {\n      severeConditions.push('Heavy rain expected');\n      weatherAlert = true;\n    }\n    if (hour.windSpeed > 25) {\n      severeConditions.push('High winds');\n      weatherAlert = true;\n    }\n  });\n});\n\n// Prepare data for clothing recommendations\nconst combinedData = {\n  weatherData: weatherData,\n  locationData: locationData,\n  userPreferences: initialData.userPreferences,\n  weatherAlert: weatherAlert,\n  severeConditions: [...new Set(severeConditions)], // Remove duplicates\n  executionId: initialData.executionId\n};\n\nreturn combinedData;"
+      },
+      "id": "combine-data",
+      "name": "Combine Data for AI Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5678/webhook/clothing-recommendations",
+        "httpMethod": "POST",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "generate-clothing-recommendations",
+      "name": "Generate AI Clothing Recommendations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Prepare final data for email sending\nconst clothingData = $input.first().json;\nconst initialData = $('Initialize Daily Workflow').first().json;\n\n// Add user email and final touches\nconst emailData = {\n  ...clothingData,\n  userEmail: initialData.userPreferences.email,\n  executionId: initialData.executionId,\n  generatedAt: new Date().toISOString()\n};\n\n// Add special notes for severe weather\nif (clothingData.priorityAlerts && clothingData.priorityAlerts.length > 0) {\n  emailData.isUrgent = true;\n}\n\nreturn emailData;"
+      },
+      "id": "prepare-email-data",
+      "name": "Prepare Email Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://localhost:5678/webhook/send-email",
+        "httpMethod": "POST",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "send-daily-email",
+      "name": "Send Daily Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1780, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log successful completion and prepare final report\nconst emailResult = $input.first().json;\nconst initialData = $('Initialize Daily Workflow').first().json;\nconst clothingData = $('Generate AI Clothing Recommendations').first().json;\n\nconst finalReport = {\n  executionId: initialData.executionId,\n  status: 'completed',\n  startTime: initialData.startTime,\n  endTime: new Date().toISOString(),\n  summary: {\n    locationsAnalyzed: clothingData.locationRecommendations?.length || 0,\n    emailSent: emailResult.emailSent || false,\n    recipient: emailResult.recipient,\n    weatherAlert: clothingData.priorityAlerts?.length > 0,\n    dayType: clothingData.dayType\n  },\n  metrics: {\n    processingTimeMs: new Date().getTime() - new Date(initialData.startTime).getTime(),\n    success: true\n  }\n};\n\nconsole.log('Daily Weather Assistant Execution Completed:', finalReport);\nreturn finalReport;"
+      },
+      "id": "log-completion",
+      "name": "Log Workflow Completion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 300]
+    }
+  ],
+  "connections": {
+    "Daily 6 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Initialize Daily Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Daily Workflow": {
+      "main": [
+        [
+          {
+            "node": "Analyze Location Patterns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Location Patterns": {
+      "main": [
+        [
+          {
+            "node": "Fetch Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Weather Data": {
+      "main": [
+        [
+          {
+            "node": "Combine Data for AI Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Data for AI Analysis": {
+      "main": [
+        [
+          {
+            "node": "Generate AI Clothing Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI Clothing Recommendations": {
+      "main": [
+        [
+          {
+            "node": "Prepare Email Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Email Data": {
+      "main": [
+        [
+          {
+            "node": "Send Daily Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Daily Email": {
+      "main": [
+        [
+          {
+            "node": "Log Workflow Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
+}

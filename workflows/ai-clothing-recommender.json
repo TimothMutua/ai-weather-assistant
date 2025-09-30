@@ -1,0 +1,82 @@
+{
+  "name": "AI Clothing Recommender",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "clothing-trigger",
+      "name": "Clothing Recommendation Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process weather and location data to create clothing recommendations\nconst inputData = $input.first().json;\nconst weatherData = inputData.weatherData;\nconst locationData = inputData.locationData;\nconst userPreferences = inputData.userPreferences || {};\n\n// Clothing recommendation engine\nfunction getClothingRecommendation(weather, location, timeRange, userPrefs = {}) {\n  const recommendations = {\n    baseLayer: [],\n    outerwear: [],\n    accessories: [],\n    footwear: [],\n    special: []\n  };\n  \n  const avgTemp = weather.hourlyForecast.reduce((sum, h) => sum + h.temperature, 0) / weather.hourlyForecast.length;\n  const maxPrecipChance = Math.max(...weather.hourlyForecast.map(h => h.precipitationChance));\n  const maxWindSpeed = Math.max(...weather.hourlyForecast.map(h => h.windSpeed));\n  \n  // Temperature-based recommendations\n  if (avgTemp >= 75) {\n    recommendations.baseLayer.push(\"Light, breathable shirt\");\n    recommendations.baseLayer.push(\"Shorts or light pants\");\n  } else if (avgTemp >= 65) {\n    recommendations.baseLayer.push(\"T-shirt or blouse\");\n    recommendations.baseLayer.push(\"Long pants or jeans\");\n  } else if (avgTemp >= 55) {\n    recommendations.baseLayer.push(\"Long sleeve shirt\");\n    recommendations.baseLayer.push(\"Jeans or trousers\");\n    recommendations.outerwear.push(\"Light sweater or cardigan\");\n  } else if (avgTemp >= 45) {\n    recommendations.baseLayer.push(\"Warm shirt or blouse\");\n    recommendations.baseLayer.push(\"Warm pants\");\n    recommendations.outerwear.push(\"Medium jacket or coat\");\n  } else {\n    recommendations.baseLayer.push(\"Warm base layers\");\n    recommendations.baseLayer.push(\"Insulated pants\");\n    recommendations.outerwear.push(\"Heavy coat or parka\");\n  }\n  \n  // Precipitation recommendations\n  if (maxPrecipChance > 60) {\n    recommendations.accessories.push(\"Umbrella (essential)\");\n    recommendations.outerwear.push(\"Waterproof jacket\");\n    recommendations.footwear.push(\"Water-resistant shoes\");\n  } else if (maxPrecipChance > 30) {\n    recommendations.accessories.push(\"Umbrella (recommended)\");\n    recommendations.special.push(\"Consider waterproof layer\");\n  }\n  \n  // Wind recommendations\n  if (maxWindSpeed > 15) {\n    recommendations.outerwear.push(\"Wind-resistant outer layer\");\n    recommendations.accessories.push(\"Secure hat or hair tie\");\n  }\n  \n  // Location-specific adjustments\n  if (location.name === 'Office') {\n    recommendations.special.push(\"Business appropriate attire\");\n    if (avgTemp < 70) {\n      recommendations.special.push(\"Extra layer for AC\");\n    }\n  } else if (location.name === 'Gym') {\n    recommendations.baseLayer = [\"Moisture-wicking workout clothes\"];\n    recommendations.footwear = [\"Athletic shoes\"];\n    recommendations.accessories.push(\"Water bottle\");\n    recommendations.special.push(\"Pack regular clothes for after\");\n  }\n  \n  // User preference adjustments\n  if (userPrefs.temperatureSensitivity === 'cold') {\n    recommendations.special.push(\"Add extra layer (you tend to feel cold)\");\n  } else if (userPrefs.temperatureSensitivity === 'warm') {\n    recommendations.special.push(\"Consider lighter options (you tend to feel warm)\");\n  }\n  \n  return {\n    location: location.name,\n    timeRange: location.timeRange,\n    avgTemperature: Math.round(avgTemp),\n    precipitationChance: maxPrecipChance,\n    recommendations: recommendations,\n    confidence: location.confidence\n  };\n}\n\n// Generate recommendations for each predicted location\nconst allRecommendations = [];\n\nfor (const location of locationData.predictedLocations) {\n  // Find matching weather data for this location\n  const matchingWeather = weatherData.processedWeather.find(w => \n    Math.abs(w.coordinates.lat - location.lat) < 0.01 && \n    Math.abs(w.coordinates.lon - location.lon) < 0.01\n  ) || weatherData.processedWeather[0]; // Fallback to first weather data\n  \n  const recommendation = getClothingRecommendation(\n    matchingWeather, \n    location, \n    location.timeRange, \n    userPreferences\n  );\n  \n  allRecommendations.push(recommendation);\n}\n\nreturn {\n  date: new Date().toISOString().split('T')[0],\n  dayType: locationData.dayType,\n  overallWeatherSummary: {\n    tempRange: `${Math.min(...weatherData.processedWeather.flatMap(w => w.hourlyForecast.map(h => h.temperature)))}°F - ${Math.max(...weatherData.processedWeather.flatMap(w => w.hourlyForecast.map(h => h.temperature)))}°F`,\n    precipitationAlert: Math.max(...weatherData.processedWeather.flatMap(w => w.hourlyForecast.map(h => h.precipitationChance))) > 50\n  },\n  locationRecommendations: allRecommendations,\n  specialNotes: locationData.specialConditions || [],\n  processingTimestamp: new Date().toISOString()\n};"
+      },
+      "id": "generate-recommendations",
+      "name": "Generate Clothing Recommendations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Add personalized insights and daily tips\nconst recommendations = $input.first().json;\n\n// Generate daily insights\nconst insights = [];\n\n// Temperature variation insight\nconst temps = recommendations.locationRecommendations.map(r => r.avgTemperature);\nconst tempVariation = Math.max(...temps) - Math.min(...temps);\n\nif (tempVariation > 15) {\n  insights.push(`Temperature varies by ${tempVariation}°F today - dress in layers!`);\n}\n\n// Precipitation timing insight\nconst rainLocations = recommendations.locationRecommendations.filter(r => r.precipitationChance > 30);\nif (rainLocations.length > 0) {\n  const rainTimes = rainLocations.map(r => r.timeRange).join(', ');\n  insights.push(`Rain expected during: ${rainTimes}`);\n}\n\n// Commute insight\nif (recommendations.dayType === 'weekday') {\n  insights.push(\"Remember to check traffic - weather might affect commute times\");\n}\n\n// Weekend specific insight\nif (recommendations.dayType === 'weekend') {\n  insights.push(\"Perfect day for outdoor activities if weather permits!\");\n}\n\n// Generate outfit summary\nconst outfitSummary = {\n  morning: \"Smart casual with light layers\",\n  midday: \"Comfortable business attire\",\n  evening: \"Add warm layer for temperature drop\"\n};\n\n// Priority alerts\nconst alerts = [];\nif (recommendations.overallWeatherSummary.precipitationAlert) {\n  alerts.push(\"🌧️ High chance of rain - bring umbrella!\");\n}\n\nconst coldest = Math.min(...temps);\nconst warmest = Math.max(...temps);\n\nif (coldest < 40) {\n  alerts.push(\"🥶 Very cold temperatures expected - bundle up!\");\n}\nif (warmest > 85) {\n  alerts.push(\"🌡️ Hot weather expected - stay hydrated!\");\n}\n\nreturn {\n  ...recommendations,\n  personalizedInsights: insights,\n  outfitSummary: outfitSummary,\n  priorityAlerts: alerts,\n  readyForEmail: true\n};"
+      },
+      "id": "add-insights",
+      "name": "Add Personalized Insights",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "mode": "returnData",
+        "responseData": "={{ JSON.stringify($json) }}"
+      },
+      "id": "return-recommendations",
+      "name": "Return Clothing Recommendations",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Clothing Recommendation Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate Clothing Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Clothing Recommendations": {
+      "main": [
+        [
+          {
+            "node": "Add Personalized Insights",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add Personalized Insights": {
+      "main": [
+        [
+          {
+            "node": "Return Clothing Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {},
+  "versionId": "1"
+}

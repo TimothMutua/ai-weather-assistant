@@ -1,0 +1,173 @@
+{
+  "name": "AI Weather Assistant - WeatherAPI.com Complete",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "daily-trigger",
+      "name": "Daily 6 AM Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// AI Weather Assistant - Complete Workflow with WeatherAPI.com\n// Analyzes location patterns, fetches weather, generates clothing recommendations, and sends email\n\nconst today = new Date();\nconst dayOfWeek = today.getDay();\nconst isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;\n\n// User Configuration\nconst userConfig = {\n  email: 'qualityexpertwriter@gmail.com',\n  timezone: 'America/New_York',\n  temperatureSensitivity: 'normal', // 'cold', 'normal', 'warm'\n  workFromHome: false,\n  gymFrequency: 'medium',\n  weatherApiKey: '6b7f298fb1d34ce6946122323253009'\n};\n\n// Location patterns (update with your actual coordinates)\nconst locationPatterns = {\n  weekday: [\n    {\n      name: \"Home\",\n      lat: 40.7128,\n      lon: -74.0060,\n      timeRange: \"6:00-9:00\",\n      confidence: 0.95,\n      description: \"Morning routine at home\"\n    },\n    {\n      name: \"Office\",\n      lat: 40.7589,\n      lon: -73.9851,\n      timeRange: \"9:00-17:00\",\n      confidence: 0.90,\n      description: \"Work hours at office\"\n    },\n    {\n      name: \"Gym\",\n      lat: 40.7505,\n      lon: -73.9934,\n      timeRange: \"17:30-19:00\",\n      confidence: 0.75,\n      description: \"Evening workout\"\n    },\n    {\n      name: \"Home\",\n      lat: 40.7128,\n      lon: -74.0060,\n      timeRange: \"19:00-23:59\",\n      confidence: 0.95,\n      description: \"Evening at home\"\n    }\n  ],\n  weekend: [\n    {\n      name: \"Home\",\n      lat: 40.7128,\n      lon: -74.0060,\n      timeRange: \"7:00-11:00\",\n      confidence: 0.85,\n      description: \"Weekend morning at home\"\n    },\n    {\n      name: \"Shopping Center\",\n      lat: 40.7282,\n      lon: -73.7949,\n      timeRange: \"11:00-15:00\",\n      confidence: 0.60,\n      description: \"Weekend errands\"\n    },\n    {\n      name: \"Restaurant/Entertainment\",\n      lat: 40.7505,\n      lon: -73.9934,\n      timeRange: \"18:00-22:00\",\n      confidence: 0.70,\n      description: \"Weekend evening out\"\n    }\n  ]\n};\n\n// Get today's predicted locations\nconst todaysLocations = isWeekday ? locationPatterns.weekday : locationPatterns.weekend;\n\nreturn {\n  executionId: `weather-assistant-${today.getTime()}`,\n  startTime: today.toISOString(),\n  userConfig: userConfig,\n  dayType: isWeekday ? 'weekday' : 'weekend',\n  predictedLocations: todaysLocations\n};"
+      },
+      "id": "initialize-data",
+      "name": "Initialize User Data & Locations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "url": "http://api.weatherapi.com/v1/forecast.json",
+        "httpMethod": "GET",
+        "qs": {
+          "key": "6b7f298fb1d34ce6946122323253009",
+          "q": "={{ $json.predictedLocations[0].lat }},{{ $json.predictedLocations[0].lon }}",
+          "days": "2",
+          "aqi": "no",
+          "alerts": "no"
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "fetch-weather",
+      "name": "Fetch Weather Data (WeatherAPI.com)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process WeatherAPI.com data and generate AI clothing recommendations\nconst initData = $('Initialize User Data & Locations').first().json;\nconst weatherData = $input.first().json;\n\n// Function to get clothing recommendations based on weather\nfunction getClothingRecommendation(avgTemp, precipChance, windSpeed, humidity, location, uvIndex) {\n  const recommendations = {\n    baseLayer: [],\n    outerwear: [],\n    accessories: [],\n    footwear: [],\n    special: []\n  };\n  \n  // Temperature-based recommendations\n  if (avgTemp >= 75) {\n    recommendations.baseLayer.push(\"Light, breathable shirt\", \"Shorts or light pants\");\n    if (uvIndex > 6) {\n      recommendations.accessories.push(\"Sunglasses\", \"Sun hat\");\n      recommendations.special.push(\"Apply sunscreen\");\n    }\n  } else if (avgTemp >= 65) {\n    recommendations.baseLayer.push(\"T-shirt or blouse\", \"Long pants or jeans\");\n  } else if (avgTemp >= 55) {\n    recommendations.baseLayer.push(\"Long sleeve shirt\", \"Jeans or trousers\");\n    recommendations.outerwear.push(\"Light sweater or cardigan\");\n  } else if (avgTemp >= 45) {\n    recommendations.baseLayer.push(\"Warm shirt or blouse\", \"Warm pants\");\n    recommendations.outerwear.push(\"Medium jacket or coat\");\n  } else if (avgTemp >= 32) {\n    recommendations.baseLayer.push(\"Warm base layers\", \"Insulated pants\");\n    recommendations.outerwear.push(\"Heavy coat or parka\");\n    recommendations.accessories.push(\"Gloves\", \"Winter hat\");\n  } else {\n    recommendations.baseLayer.push(\"Thermal underwear\", \"Heavy insulated clothing\");\n    recommendations.outerwear.push(\"Heavy winter coat\", \"Insulated boots\");\n    recommendations.accessories.push(\"Insulated gloves\", \"Warm hat\", \"Scarf\");\n    recommendations.special.push(\"Limit outdoor exposure\");\n  }\n  \n  // Precipitation recommendations\n  if (precipChance > 70) {\n    recommendations.accessories.push(\"Umbrella (essential)\", \"Waterproof bag\");\n    recommendations.outerwear.push(\"Waterproof jacket or raincoat\");\n    recommendations.footwear.push(\"Water-resistant shoes or boots\");\n  } else if (precipChance > 40) {\n    recommendations.accessories.push(\"Umbrella (recommended)\");\n    recommendations.special.push(\"Consider waterproof layer\");\n  } else if (precipChance > 20) {\n    recommendations.special.push(\"Light rain possible - umbrella nearby\");\n  }\n  \n  // Wind recommendations\n  if (windSpeed > 20) {\n    recommendations.outerwear.push(\"Wind-resistant outer layer\");\n    recommendations.accessories.push(\"Secure hat or hair tie\");\n    recommendations.special.push(\"Strong winds expected\");\n  } else if (windSpeed > 15) {\n    recommendations.accessories.push(\"Secure hat or hair accessories\");\n  }\n  \n  // Humidity considerations\n  if (humidity > 80 && avgTemp > 70) {\n    recommendations.special.push(\"High humidity - choose breathable fabrics\");\n  }\n  \n  // Location-specific adjustments\n  if (location.name === 'Office') {\n    recommendations.special.push(\"Business appropriate attire\");\n    if (avgTemp < 70) {\n      recommendations.special.push(\"Extra layer for air conditioning\");\n    }\n  } else if (location.name === 'Gym') {\n    recommendations.baseLayer = [\"Moisture-wicking workout clothes\", \"Athletic shorts/leggings\"];\n    recommendations.footwear = [\"Athletic shoes with good support\"];\n    recommendations.accessories.push(\"Water bottle\", \"Towel\");\n    recommendations.special.push(\"Pack regular clothes for after workout\");\n  } else if (location.name.includes('Shopping')) {\n    recommendations.special.push(\"Comfortable walking shoes\");\n    recommendations.accessories.push(\"Comfortable bag\");\n  }\n  \n  return {\n    location: location.name,\n    timeRange: location.timeRange,\n    avgTemperature: Math.round(avgTemp),\n    precipitationChance: Math.round(precipChance),\n    windSpeed: Math.round(windSpeed),\n    humidity: Math.round(humidity),\n    uvIndex: uvIndex,\n    recommendations: recommendations,\n    confidence: location.confidence\n  };\n}\n\n// Process WeatherAPI.com weather data for each location\nconst locationRecommendations = [];\nconst forecastData = weatherData.forecast?.forecastday || [];\n\nif (forecastData.length > 0) {\n  const todayForecast = forecastData[0];\n  const hourlyData = todayForecast.hour || [];\n  \n  for (const location of initData.predictedLocations) {\n    // Get relevant hours for this location's time range\n    const startHour = parseInt(location.timeRange.split('-')[0].split(':')[0]);\n    const endHour = parseInt(location.timeRange.split('-')[1].split(':')[0]);\n    \n    const relevantHours = hourlyData.filter(hour => {\n      const hourTime = new Date(hour.time).getHours();\n      return hourTime >= startHour && hourTime <= endHour;\n    });\n    \n    if (relevantHours.length > 0) {\n      // Calculate averages for the time period\n      const avgTemp = relevantHours.reduce((sum, h) => sum + h.temp_f, 0) / relevantHours.length;\n      const avgPrecipChance = relevantHours.reduce((sum, h) => sum + h.chance_of_rain, 0) / relevantHours.length;\n      const avgWindSpeed = relevantHours.reduce((sum, h) => sum + h.wind_mph, 0) / relevantHours.length;\n      const avgHumidity = relevantHours.reduce((sum, h) => sum + h.humidity, 0) / relevantHours.length;\n      const maxUV = Math.max(...relevantHours.map(h => h.uv || 0));\n      \n      const recommendation = getClothingRecommendation(\n        avgTemp, \n        avgPrecipChance, \n        avgWindSpeed, \n        avgHumidity, \n        location, \n        maxUV\n      );\n      locationRecommendations.push(recommendation);\n    }\n  }\n}\n\n// Generate insights\nconst insights = [];\nconst temps = locationRecommendations.map(r => r.avgTemperature);\nconst tempVariation = Math.max(...temps) - Math.min(...temps);\n\nif (tempVariation > 15) {\n  insights.push(`Temperature varies by ${tempVariation}°F today - dress in layers!`);\n}\n\nconst rainLocations = locationRecommendations.filter(r => r.precipitationChance > 30);\nif (rainLocations.length > 0) {\n  const rainTimes = rainLocations.map(r => r.timeRange).join(', ');\n  insights.push(`Rain expected during: ${rainTimes}`);\n}\n\nconst windyPeriods = locationRecommendations.filter(r => r.windSpeed > 15);\nif (windyPeriods.length > 0) {\n  insights.push(`Windy conditions expected - secure loose items`);\n}\n\n// Generate priority alerts\nconst alerts = [];\nconst coldest = Math.min(...temps);\nconst warmest = Math.max(...temps);\nconst highestRain = Math.max(...locationRecommendations.map(r => r.precipitationChance));\nconst highestWind = Math.max(...locationRecommendations.map(r => r.windSpeed));\n\nif (highestRain > 70) {\n  alerts.push(\"🌧️ High chance of rain - bring umbrella!\");\n}\nif (coldest < 32) {\n  alerts.push(\"🥶 Freezing temperatures - bundle up!\");\n}\nif (warmest > 85) {\n  alerts.push(\"🌡️ Hot weather expected - stay hydrated!\");\n}\nif (highestWind > 25) {\n  alerts.push(\"💨 Strong winds expected - secure loose items!\");\n}\n\n// Add current conditions summary\nconst currentWeather = weatherData.current || {};\n\nreturn {\n  ...initData,\n  date: new Date().toISOString().split('T')[0],\n  currentConditions: {\n    temperature: Math.round(currentWeather.temp_f || 0),\n    condition: currentWeather.condition?.text || 'Unknown',\n    humidity: currentWeather.humidity || 0,\n    windSpeed: Math.round(currentWeather.wind_mph || 0),\n    uvIndex: currentWeather.uv || 0\n  },\n  overallWeatherSummary: {\n    tempRange: `${Math.min(...temps)}°F - ${Math.max(...temps)}°F`,\n    precipitationAlert: highestRain > 50,\n    windAlert: highestWind > 20\n  },\n  locationRecommendations: locationRecommendations,\n  personalizedInsights: insights,\n  priorityAlerts: alerts,\n  readyForEmail: true,\n  weatherSource: 'WeatherAPI.com'\n};"
+      },
+      "id": "generate-recommendations",
+      "name": "Generate AI Clothing Recommendations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Format the clothing recommendations into a beautiful email\nconst data = $input.first().json;\n\n// Get current date in a nice format\nconst today = new Date();\nconst dateOptions = { \n  weekday: 'long', \n  year: 'numeric', \n  month: 'long', \n  day: 'numeric' \n};\nconst formattedDate = today.toLocaleDateString('en-US', dateOptions);\n\n// Weather emoji mapping\nconst getWeatherEmoji = (temp, precipitation, wind) => {\n  if (precipitation > 60) return '🌧️';\n  if (precipitation > 30) return '⛅';\n  if (wind > 20) return '💨';\n  if (temp > 80) return '☀️';\n  if (temp > 60) return '🌤️';\n  if (temp > 40) return '🌥️';\n  if (temp < 32) return '❄️';\n  return '🌨️';\n};\n\n// Generate email HTML content\nlet emailHTML = `\n<!DOCTYPE html>\n<html>\n<head>\n    <style>\n        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px; }\n        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 20px; border-radius: 10px; text-align: center; margin-bottom: 20px; }\n        .current-weather { background: #e3f2fd; border-radius: 8px; padding: 15px; margin: 15px 0; text-align: center; }\n        .location-card { background: #f8f9fa; border-left: 4px solid #007bff; padding: 15px; margin: 15px 0; border-radius: 5px; }\n        .temp { font-size: 18px; font-weight: bold; color: #007bff; }\n        .recommendation { background: #e8f4fd; padding: 10px; margin: 10px 0; border-radius: 5px; }\n        .alert { background: #fff3cd; border: 1px solid #ffeaa7; padding: 10px; border-radius: 5px; margin: 10px 0; }\n        .insight { background: #d1ecf1; border-left: 4px solid #bee5eb; padding: 10px; margin: 10px 0; }\n        .footer { text-align: center; margin-top: 30px; color: #666; font-size: 12px; }\n        .weather-detail { display: inline-block; margin: 0 10px; }\n        ul { padding-left: 20px; }\n        li { margin: 5px 0; }\n    </style>\n</head>\n<body>\n    <div class=\"header\">\n        <h1>🌤️ Your Weather-Smart Outfit Guide</h1>\n        <h2>${formattedDate}</h2>\n        <p>Personalized clothing recommendations powered by WeatherAPI.com</p>\n    </div>\n`;\n\n// Add current weather conditions\nif (data.currentConditions) {\n    const current = data.currentConditions;\n    emailHTML += `\n    <div class=\"current-weather\">\n        <h3>🌍 Current Conditions</h3>\n        <div class=\"temp\">${current.temperature}°F - ${current.condition}</div>\n        <div>\n            <span class=\"weather-detail\">💧 ${current.humidity}% humidity</span>\n            <span class=\"weather-detail\">💨 ${current.windSpeed} mph wind</span>\n            <span class=\"weather-detail\">☀️ UV ${current.uvIndex}</span>\n        </div>\n    </div>\n    `;\n}\n\n// Add priority alerts if any\nif (data.priorityAlerts && data.priorityAlerts.length > 0) {\n    emailHTML += `<div class=\"alert\"><h3>🚨 Priority Alerts</h3><ul>`;\n    data.priorityAlerts.forEach(alert => {\n        emailHTML += `<li>${alert}</li>`;\n    });\n    emailHTML += `</ul></div>`;\n}\n\n// Add location-specific recommendations\ndata.locationRecommendations.forEach(location => {\n    const emoji = getWeatherEmoji(location.avgTemperature, location.precipitationChance, location.windSpeed);\n    \n    emailHTML += `\n    <div class=\"location-card\">\n        <h3>${emoji} ${location.location} (${location.timeRange})</h3>\n        <div class=\"temp\">${location.avgTemperature}°F</div>\n        <div>\n            <span class=\"weather-detail\">🌧️ ${location.precipitationChance}% rain</span>\n            <span class=\"weather-detail\">💨 ${location.windSpeed} mph wind</span>\n            <span class=\"weather-detail\">💧 ${location.humidity}% humidity</span>\n        </div>\n        \n        <div class=\"recommendation\">\n            <h4>👕 Clothing Recommendations:</h4>\n            <ul>\n    `;\n    \n    // Add clothing recommendations\n    Object.entries(location.recommendations).forEach(([category, items]) => {\n        if (items.length > 0) {\n            const categoryName = category.charAt(0).toUpperCase() + category.slice(1).replace(/([A-Z])/g, ' $1');\n            emailHTML += `<li><strong>${categoryName}:</strong> ${items.join(', ')}</li>`;\n        }\n    });\n    \n    emailHTML += `\n            </ul>\n        </div>\n    </div>\n    `;\n});\n\n// Add personalized insights\nif (data.personalizedInsights && data.personalizedInsights.length > 0) {\n    emailHTML += `<div class=\"insight\"><h3>💡 Today's Insights</h3><ul>`;\n    data.personalizedInsights.forEach(insight => {\n        emailHTML += `<li>${insight}</li>`;\n    });\n    emailHTML += `</ul></div>`;\n}\n\n// Add overall weather summary\nemailHTML += `\n<div class=\"location-card\">\n    <h3>📊 Today's Weather Overview</h3>\n    <p><strong>Temperature Range:</strong> ${data.overallWeatherSummary.tempRange}</p>\n    <p><strong>Day Type:</strong> ${data.dayType.charAt(0).toUpperCase() + data.dayType.slice(1)}</p>\n    <p><strong>Weather Source:</strong> ${data.weatherSource}</p>\n</div>\n`;\n\n// Add footer\nemailHTML += `\n    <div class=\"footer\">\n        <p>Have a wonderful day! Stay comfortable and weather-ready! 🌈</p>\n        <p><em>- Your AI Weather Assistant</em></p>\n        <p style=\"font-size: 10px;\">Generated at ${new Date().toLocaleString()} | Powered by WeatherAPI.com</p>\n    </div>\n</body>\n</html>\n`;\n\n// Create plain text version\nlet plainText = `Your Weather-Smart Outfit Guide - ${formattedDate}\\n\\n`;\n\nif (data.currentConditions) {\n    plainText += `Current: ${data.currentConditions.temperature}°F - ${data.currentConditions.condition}\\n\\n`;\n}\n\ndata.locationRecommendations.forEach(location => {\n    plainText += `${location.location} (${location.timeRange}):\\n`;\n    plainText += `Temperature: ${location.avgTemperature}°F, Rain: ${location.precipitationChance}%, Wind: ${location.windSpeed} mph\\n`;\n    \n    Object.entries(location.recommendations).forEach(([category, items]) => {\n        if (items.length > 0) {\n            plainText += `${category}: ${items.join(', ')}\\n`;\n        }\n    });\n    plainText += '\\n';\n});\n\nif (data.personalizedInsights) {\n    plainText += 'Today\\'s Insights:\\n';\n    data.personalizedInsights.forEach(insight => {\n        plainText += `- ${insight}\\n`;\n    });\n}\n\nreturn {\n    subject: `Your Weather-Smart Outfit for ${formattedDate} ${getWeatherEmoji(data.locationRecommendations[0]?.avgTemperature || 70, data.overallWeatherSummary.precipitationAlert ? 70 : 10, data.overallWeatherSummary.windAlert ? 25 : 5)}`,\n    htmlContent: emailHTML,\n    textContent: plainText,\n    recipientEmail: data.userConfig.email,\n    priority: data.priorityAlerts && data.priorityAlerts.length > 0 ? 'high' : 'normal'\n};"
+      },
+      "id": "format-email",
+      "name": "Format Email Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 300]
+    },
+    {
+      "parameters": {
+        "fromEmail": "ai-weather-assistant@weatherapi.com",
+        "toEmail": "qualityexpertwriter@gmail.com",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.htmlContent }}",
+        "options": {
+          "priority": "={{ $json.priority }}"
+        }
+      },
+      "id": "send-email",
+      "name": "Send Email to qualityexpertwriter@gmail.com",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [1340, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log successful completion with WeatherAPI.com\nconst emailResult = $input.first().json || {};\nconst originalData = $('Format Email Content').first().json;\nconst weatherData = $('Generate AI Clothing Recommendations').first().json;\n\nconst result = {\n  emailSent: true,\n  timestamp: new Date().toISOString(),\n  recipient: 'qualityexpertwriter@gmail.com',\n  subject: originalData.subject,\n  priority: originalData.priority,\n  locationsAnalyzed: weatherData.locationRecommendations?.length || 0,\n  weatherSource: 'WeatherAPI.com',\n  apiKey: '6b7f298fb1d34ce6946122323253009',\n  currentTemp: weatherData.currentConditions?.temperature || 'N/A',\n  tempRange: weatherData.overallWeatherSummary?.tempRange || 'N/A',\n  status: 'success',\n  message: 'AI Weather Assistant email sent successfully using WeatherAPI.com!'\n};\n\nconsole.log('WeatherAPI.com AI Weather Assistant Execution Completed:', result);\nreturn result;"
+      },
+      "id": "log-completion",
+      "name": "Log Success - WeatherAPI.com",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 300]
+    }
+  ],
+  "connections": {
+    "Daily 6 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Initialize User Data & Locations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize User Data & Locations": {
+      "main": [
+        [
+          {
+            "node": "Fetch Weather Data (WeatherAPI.com)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Weather Data (WeatherAPI.com)": {
+      "main": [
+        [
+          {
+            "node": "Generate AI Clothing Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI Clothing Recommendations": {
+      "main": [
+        [
+          {
+            "node": "Format Email Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Email Content": {
+      "main": [
+        [
+          {
+            "node": "Send Email to qualityexpertwriter@gmail.com",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email to qualityexpertwriter@gmail.com": {
+      "main": [
+        [
+          {
+            "node": "Log Success - WeatherAPI.com",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1"
+}

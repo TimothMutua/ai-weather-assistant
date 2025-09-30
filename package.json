@@ -1,0 +1,34 @@
+{
+  "name": "ai-weather-assistant",
+  "version": "1.0.0",
+  "description": "AI-powered weather and clothing recommendation automation for n8n",
+  "main": "deploy.js",
+  "scripts": {
+    "deploy": "node deploy.js",
+    "test": "echo \"Run 'npm run deploy' to deploy workflows to n8n\"",
+    "setup": "echo \"Configure your .env file first, then run 'npm run deploy'\""
+  },
+  "keywords": [
+    "n8n",
+    "weather",
+    "automation",
+    "ai",
+    "clothing",
+    "recommendations",
+    "email",
+    "workflow"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.12.2",
+    "dotenv": "^17.2.3"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "local"
+  }
+}

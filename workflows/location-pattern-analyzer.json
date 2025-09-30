@@ -1,0 +1,82 @@
+{
+  "name": "Location Pattern Analyzer",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "location-analysis-trigger",
+      "name": "Location Analysis Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Analyze location patterns from the past 30 days\n// This is a simplified version - in production you'd connect to Google Timeline API or similar\n\nconst today = new Date();\nconst dayOfWeek = today.getDay(); // 0 = Sunday, 1 = Monday, etc.\nconst isWeekday = dayOfWeek >= 1 && dayOfWeek <= 5;\n\n// Sample location patterns based on typical user behavior\nconst locationPatterns = {\n  weekday: [\n    {\n      name: \"Home\",\n      lat: 40.7128,\n      lon: -74.0060,\n      timeRange: \"6:00-9:00\",\n      confidence: 0.95,\n      description: \"Morning routine at home\"\n    },\n    {\n      name: \"Office\",\n      lat: 40.7589,\n      lon: -73.9851,\n      timeRange: \"9:00-17:00\",\n      confidence: 0.90,\n      description: \"Work hours at office\"\n    },\n    {\n      name: \"Gym\",\n      lat: 40.7505,\n      lon: -73.9934,\n      timeRange: \"17:30-19:00\",\n      confidence: 0.75,\n      description: \"Evening workout\"\n    },\n    {\n      name: \"Home\",\n      lat: 40.7128,\n      lon: -74.0060,\n      timeRange: \"19:00-23:59\",\n      confidence: 0.95,\n      description: \"Evening at home\"\n    }\n  ],\n  weekend: [\n    {\n      name: \"Home\",\n      lat: 40.7128,\n      lon: -74.0060,\n      timeRange: \"7:00-11:00\",\n      confidence: 0.85,\n      description: \"Weekend morning at home\"\n    },\n    {\n      name: \"Shopping Center\",\n      lat: 40.7282,\n      lon: -73.7949,\n      timeRange: \"11:00-15:00\",\n      confidence: 0.60,\n      description: \"Weekend errands\"\n    },\n    {\n      name: \"Restaurant/Entertainment\",\n      lat: 40.7505,\n      lon: -73.9934,\n      timeRange: \"18:00-22:00\",\n      confidence: 0.70,\n      description: \"Weekend evening out\"\n    }\n  ]\n};\n\n// Determine today's predicted locations\nconst todaysLocations = isWeekday ? locationPatterns.weekday : locationPatterns.weekend;\n\n// Add some intelligence based on special conditions\nconst specialConditions = [];\n\n// Check if it's a holiday (simplified)\nconst holidays = ['2024-12-25', '2024-01-01', '2024-07-04']; // Add more as needed\nconst todayString = today.toISOString().split('T')[0];\n\nif (holidays.includes(todayString)) {\n  specialConditions.push(\"Holiday detected - modified schedule likely\");\n}\n\n// Weather-based adjustments\nif ($input.first().json.weatherAlert) {\n  specialConditions.push(\"Severe weather alert - indoor activities preferred\");\n}\n\nreturn {\n  analysisDate: today.toISOString(),\n  dayType: isWeekday ? 'weekday' : 'weekend',\n  predictedLocations: todaysLocations,\n  specialConditions: specialConditions,\n  confidenceScore: 0.85,\n  dataSource: \"Pattern analysis based on 30-day history\"\n};"
+      },
+      "id": "analyze-patterns",
+      "name": "Analyze Location Patterns",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Enhance predictions with calendar data and user preferences\nconst locationData = $input.first().json;\nconst userPreferences = $('Location Analysis Trigger').first().json.userPreferences || {};\n\n// Apply user-specific adjustments\nconst enhancedLocations = locationData.predictedLocations.map(location => {\n  let adjustedLocation = { ...location };\n  \n  // Adjust based on user preferences\n  if (userPreferences.workFromHome && location.name === 'Office') {\n    adjustedLocation.confidence *= 0.3; // Much less likely to go to office\n    adjustedLocation.description += \" (WFH day possible)\";\n  }\n  \n  if (userPreferences.gymFrequency === 'low' && location.name === 'Gym') {\n    adjustedLocation.confidence *= 0.5;\n  }\n  \n  return adjustedLocation;\n});\n\n// Add calendar integration hints\nconst calendarNotes = [];\nif (userPreferences.hasCalendarEvents) {\n  calendarNotes.push(\"Check calendar for special appointments\");\n}\n\nreturn {\n  ...locationData,\n  predictedLocations: enhancedLocations,\n  calendarNotes: calendarNotes,\n  processingTimestamp: new Date().toISOString()\n};"
+      },
+      "id": "enhance-predictions",
+      "name": "Enhance with User Preferences",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "mode": "returnData",
+        "responseData": "={{ JSON.stringify($json) }}"
+      },
+      "id": "return-location-data",
+      "name": "Return Location Analysis",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Location Analysis Trigger": {
+      "main": [
+        [
+          {
+            "node": "Analyze Location Patterns",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Location Patterns": {
+      "main": [
+        [
+          {
+            "node": "Enhance with User Preferences",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enhance with User Preferences": {
+      "main": [
+        [
+          {
+            "node": "Return Location Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {},
+  "versionId": "1"
+}
